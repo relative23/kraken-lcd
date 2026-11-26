@@ -1,13 +1,14 @@
 name: CI
 
+# kraken-lcd 1.x on its maintenance branch. The weekly canary against
+# liquidctl's main branch is scheduled from main (.github/workflows/
+# 1x-canary.yml there): GitHub runs scheduled workflows only from the
+# default branch, and that job checks out 1.x.
 on:
   push:
-    branches: [main]
+    branches: ["1.x"]
   pull_request:
-  schedule:
-    # weekly canary against liquidctl's main branch: a change to the
-    # KrakenZ3 internals the driver patch relies on shows up here first
-    - cron: "17 6 * * 1"
+    branches: ["1.x"]
   workflow_dispatch:
 
 jobs:
