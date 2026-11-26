@@ -6,14 +6,12 @@ size and averaged down, so arcs, text and thin lines stay smooth at 640,
 100 ms) and is periodic in it, so the GIF loops without a jump.
 """
 
-import logging
 import math
-from functools import lru_cache
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageDraw, ImageFilter
 
-log = logging.getLogger(__name__)
+from ..fonts import load_font
 
 FRAMES = 20
 FRAME_MS = 100
@@ -29,21 +27,9 @@ FONT_FILES = {
     "condensed": "BarlowCondensed-SemiBold.ttf",
     "mono": "IBMPlexMono-Medium.ttf",
 }
-FALLBACK_FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 
 RGB = tuple[int, int, int]
 RGBA = tuple[int, int, int, int]
-
-
-@lru_cache(maxsize=96)
-def _font(fonts_dir: str, role: str, px: int):
-    for path in (Path(fonts_dir) / FONT_FILES[role], Path(FALLBACK_FONT)):
-        try:
-            return ImageFont.truetype(str(path), px)
-        except OSError:
-            continue
-    log.warning("no usable font in %s, using PIL's default", fonts_dir)
-    return ImageFont.load_default()
 
 
 def pulse(t: float, phase: float = 0.0) -> float:
@@ -105,7 +91,7 @@ class Canvas:
         return self.px / 2
 
     def font(self, role: str, px: float):
-        return _font(self.fonts_dir, role, max(6, round(px * self.scale)))
+        return load_font(self.fonts_dir, FONT_FILES[role], max(6, round(px * self.scale)))
 
     def draw(self) -> ImageDraw.ImageDraw:
         return ImageDraw.Draw(self.image)

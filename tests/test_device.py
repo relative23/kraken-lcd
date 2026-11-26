@@ -237,6 +237,18 @@ def test_read_status_parses_all_values(device):
                                              pump_rpm=1866, fan_rpm=914)
 
 
+def test_connect_line_names_a_bound_kernel_driver(monkeypatch, caplog):
+    # liquidctl says so only at INFO, which the daemon hides
+    bound = FakeDriver()
+    bound._hwmon = types.SimpleNamespace(driver="nzxt_kraken3")
+    with caplog.at_level(logging.INFO, logger="kraken_lcd.device"):
+        _device(monkeypatch, driver=bound)
+        _device(monkeypatch)
+    lines = [r.getMessage() for r in caplog.records if "connected to" in r.getMessage()]
+    assert lines[0].endswith(", status from hwmon (nzxt_kraken3))")
+    assert "hwmon" not in lines[1]
+
+
 def test_read_status_retries_past_garbage_readings(device):
     dev, driver = device
     driver.garbage_reads = 2  # connect() already consumed one flush read

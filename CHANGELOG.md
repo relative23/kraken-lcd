@@ -4,6 +4,42 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.4.1] – 2026-11-26
+
+Fixes for what showed up when the service moved to a machine running Arch
+Linux. Nothing changed in the device layer.
+
+### Fixed
+
+- **The tiles were unreadable outside Debian and Ubuntu.** The eight
+  tiles set their text in DejaVu Sans Bold from the Debian path
+  `/usr/share/fonts/truetype/dejavu/`. Where that file was missing (Arch,
+  Fedora, openSUSE, or any system without DejaVu), Pillow's built-in
+  10 px font stood in, and label and value became a speck on the 640 px
+  LCD. The tiles now use the bundled Barlow Bold, like the faces, and look
+  the same on every distribution. Tiles and faces share one font lookup
+  (`kraken_lcd/fonts.py`): the configured assets directory, then the
+  fonts bundled next to the package, then DejaVu Sans Bold where
+  distributions install it, and only then Pillow's built-in font, at the
+  requested size. The layout version is bumped, so cached tiles are
+  rendered anew.
+- The warning "no GPU stats available … GPU tiles will be skipped" came
+  at every boot on a machine whose GPU driver answers a few seconds after
+  the service starts, although the GPU values arrived with the next tile.
+  It now comes once, after two minutes without GPU stats.
+
+### Changed
+
+- liquidctl's messages below WARNING are hidden unless `-v` is given.
+  While the kernel driver `nzxt_kraken3` is bound, liquidctl logged
+  "bound to nzxt_kraken3 kernel driver, reading status from hwmon" at
+  INFO on every status read, about 4,400 journal lines a day. Its warnings
+  and errors still reach the journal, and the device layer still sees the
+  errors it watches for. The connect line names the kernel driver
+  instead: `connected to … (firmware 1.2.0, driver PatchedKrakenZ3,
+  status from hwmon (nzxt_kraken3))`.
+- `docs/tile-example.png` shows the tile in the new font.
+
 ## [1.4.0] – 2026-09-25
 
 The screens of the 2.0 design concept, on the 1.x daemon: twelve faces

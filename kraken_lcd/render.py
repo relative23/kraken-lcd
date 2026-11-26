@@ -2,28 +2,19 @@
 
 import logging
 import os
-from functools import lru_cache
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont, ImageSequence
+from PIL import Image, ImageDraw, ImageSequence
 
 from .config import RenderConfig
+from .fonts import BUNDLED_FONTS, load_font
 from .screens import FONT_ROLES, TextElement
 
 log = logging.getLogger(__name__)
 
-FONT_PATH = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+TILE_FONT = "Barlow-Bold.ttf"  # in the assets' fonts folder, like the faces' fonts
 DEFAULT_FRAME_MS = 80
 REFERENCE_SIZE = 640  # FONT_ROLES and shadow sizes are defined for this
-
-
-@lru_cache(maxsize=16)
-def _font(px: int):
-    try:
-        return ImageFont.truetype(FONT_PATH, px)
-    except OSError:
-        log.warning("font %s not available, falling back to PIL default", FONT_PATH)
-        return ImageFont.load_default()
 
 
 def _scale_fill_crop(frame: Image.Image, size: int) -> Image.Image:
@@ -38,11 +29,11 @@ def _scale_fill_crop(frame: Image.Image, size: int) -> Image.Image:
 
 
 def _draw_element(draw: ImageDraw.ImageDraw, element: TextElement,
-                  cfg: RenderConfig) -> None:
+                  cfg: RenderConfig, fonts_dir: Path) -> None:
     font_px, shadow_px = FONT_ROLES[element.role]
     size = cfg.size
     scale = (size / REFERENCE_SIZE) * cfg.font_scale
-    font = _font(max(8, round(font_px * scale)))
+    font = load_font(fonts_dir, TILE_FONT, max(8, round(font_px * scale)))
     shadow = max(1, round(shadow_px * scale))
     bbox = draw.textbbox((0, 0), element.text, font=font)
     width, height = bbox[2] - bbox[0], bbox[3] - bbox[1]
@@ -83,7 +74,8 @@ def _save_quantized(frames: list[Image.Image], durations: list[int],
 
 def render_gif(background: Path, elements: tuple[TextElement, ...],
                out_path: Path, cfg: RenderConfig,
-               budget_bytes: int | None = None) -> None:
+               budget_bytes: int | None = None,
+               fonts_dir: Path = BUNDLED_FONTS) -> None:
     """Render *background* with burned-in *elements* to *out_path*
     (budget and atomic write: see ``save_frames``)."""
     frames: list[Image.Image] = []
@@ -94,7 +86,7 @@ def render_gif(background: Path, elements: tuple[TextElement, ...],
             rgb = _scale_fill_crop(frame.convert("RGB"), cfg.size)
             draw = ImageDraw.Draw(rgb)
             for element in elements:
-                _draw_element(draw, element, cfg)
+                _draw_element(draw, element, cfg, fonts_dir)
             frames.append(rgb)
             durations.append(max(20, duration))
             if len(frames) >= cfg.max_frames:
@@ -148,4 +140,5 @@ def render_screen(screen, elements: tuple[TextElement, ...], background: Path | 
         context = FaceContext(size=cfg.size, assets_dir=assets_dir, language=cfg.language)
         render_face(screen.face, elements, out_path, cfg, context, budget_bytes)
     else:
-        render_gif(background, elements, out_path, cfg, budget_bytes=budget_bytes)
+        render_gif(background, elements, out_path, cfg, budget_bytes=budget_bytes,
+                   fonts_dir=assets_dir / "fonts")

@@ -1,5 +1,6 @@
 """Wiring tests for the command line interface (exit codes, commands)."""
 
+import logging
 import shutil
 
 import pytest
@@ -12,6 +13,25 @@ from kraken_lcd.device import (
     DeviceUnsupported,
     KrakenDevice,
 )
+
+
+@pytest.fixture(autouse=True)
+def _restore_liquidctl_level():
+    """cli.main sets the level of liquidctl's logger; keep other tests clear of it."""
+    logger = logging.getLogger("liquidctl")
+    level = logger.level
+    yield
+    logger.setLevel(level)
+
+
+def test_liquidctl_below_warning_is_hidden_unless_verbose():
+    # while nzxt_kraken3 is bound, liquidctl logs at INFO on every status read
+    kraken3 = logging.getLogger("liquidctl.driver.kraken3")
+    cli._setup_logging(verbose=False)
+    assert not kraken3.isEnabledFor(logging.INFO)
+    assert kraken3.isEnabledFor(logging.ERROR)  # the device layer watches these
+    cli._setup_logging(verbose=True)
+    assert logging.getLogger("liquidctl").level == logging.NOTSET
 
 
 @pytest.fixture

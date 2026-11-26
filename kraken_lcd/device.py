@@ -250,8 +250,12 @@ class KrakenDevice:
         except Exception as exc:
             log.warning("initialize() failed, continuing anyway: %s", exc)
         self._status_failures = 0
-        log.info("connected to %s (firmware %s, driver %s)", driver.description,
-                 self._firmware or "unknown", self.driver_class)
+        # liquidctl sets _hwmon while a kernel driver is bound and then reads
+        # the status from hwmon; it says so only at INFO, which is hidden
+        hwmon = getattr(driver, "_hwmon", None)
+        via = f", status from hwmon ({getattr(hwmon, 'driver', '?')})" if hwmon else ""
+        log.info("connected to %s (firmware %s, driver %s%s)", driver.description,
+                 self._firmware or "unknown", self.driver_class, via)
 
     def disconnect(self) -> None:
         self._displayed = None

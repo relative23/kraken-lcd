@@ -176,6 +176,8 @@ Restart the service after changes.
 ## Troubleshooting
 
 **Black display / service failed →** `journalctl -u kraken-lcd -n 50`.
+liquidctl's own messages below WARNING are hidden; `-v` shows them
+(`python3 -m kraken_lcd -v run`, with the service stopped).
 
 **"Kraken is stuck in bootloader mode (USB 1e71:3011)":** the device
 wedged. On the development 2024 Elite RGB this happens under sustained
@@ -234,12 +236,13 @@ prints one line per hour with uploads, firmware bucket refusals and
 failures — the number to watch after a config or liquidctl change.
 
 **GPU tile missing:** needs a working `nvidia-smi` or the `amdgpu`
-kernel driver; without either the tile is skipped silently.
+kernel driver; without either the tile is skipped, and once no GPU stats
+have come in for two minutes the journal says so.
 
 ## Development
 
 ```bash
-python3 -m pytest      # 260 tests, no hardware required
+python3 -m pytest      # 268 tests, no hardware required
 ruff check .           # lint (same as CI)
 python3 -m kraken_lcd.upstream   # fingerprints of the installed liquidctl internals
 ```

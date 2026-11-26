@@ -36,6 +36,10 @@ def _setup_logging(verbose: bool) -> None:
     if not os.environ.get("INVOCATION_ID"):  # journald adds its own timestamps
         fmt = "%(asctime)s " + fmt
     logging.basicConfig(level=logging.DEBUG if verbose else logging.INFO, format=fmt)
+    # While a kernel driver (nzxt_kraken3) is bound, liquidctl logs at INFO on
+    # every status read: thousands of identical lines a day. Its warnings and
+    # errors still come through (the device layer watches those); -v shows all.
+    logging.getLogger("liquidctl").setLevel(logging.NOTSET if verbose else logging.WARNING)
 
 
 def _load(args: argparse.Namespace) -> Config:

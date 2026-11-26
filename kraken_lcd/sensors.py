@@ -8,12 +8,17 @@ to ``None`` on failure — a dead sensor must never take the carousel down.
 import glob
 import logging
 import subprocess
-from collections.abc import Mapping
+import time
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 
 import psutil
 
 log = logging.getLogger(__name__)
+
+# At boot the GPU driver can answer later than the service starts
+# (nvidia-smi fails for the first seconds); only a longer gap is reported.
+GPU_GRACE_SECONDS = 120.0
 
 NVIDIA_SMI_CMD = (
     "nvidia-smi",
@@ -54,7 +59,9 @@ class SensorReader:
     # AMD first, Intel as fallback
     CPU_TEMP_CHIPS = ("k10temp", "coretemp")
 
-    def __init__(self) -> None:
+    def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
+        self._clock = clock
+        self._gpu_missing_since: float | None = None
         self._gpu_warned = False
         self._cpu_temp_warned = False
         self._nvme_warned = False
@@ -180,11 +187,22 @@ class SensorReader:
         temp, load = self._read_nvidia_gpu()
         if temp is None and load is None:
             temp, load = self._read_amd_gpu(temperatures)
-        if temp is None and load is None and not self._gpu_warned:
-            log.warning("no GPU stats available (tried nvidia-smi and amdgpu) "
-                        "— GPU tiles will be skipped")
-            self._gpu_warned = True
+        if temp is None and load is None:
+            self._note_gpu_missing()
+        else:
+            self._gpu_missing_since = None
         return temp, load
+
+    def _note_gpu_missing(self) -> None:
+        """Warn once, when the GPU stats have been missing for the grace period."""
+        now = self._clock()
+        if self._gpu_missing_since is None:
+            self._gpu_missing_since = now
+        missing_for = now - self._gpu_missing_since
+        if missing_for >= GPU_GRACE_SECONDS and not self._gpu_warned:
+            log.warning("no GPU stats for %.0f s (tried nvidia-smi and amdgpu) "
+                        "— GPU tiles are skipped while they are missing", missing_for)
+            self._gpu_warned = True
 
     def _read_nvidia_gpu(self) -> tuple[float | None, float | None]:
         if self._no_nvidia:

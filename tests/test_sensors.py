@@ -3,7 +3,7 @@ import subprocess
 import psutil
 
 from kraken_lcd import sensors as sensors_mod
-from kraken_lcd.sensors import SensorReader, SensorSnapshot
+from kraken_lcd.sensors import GPU_GRACE_SECONDS, SensorReader, SensorSnapshot
 
 
 class _Temp:
@@ -75,12 +75,63 @@ def test_all_sensors_failing_degrade_to_none(monkeypatch):
     assert snap == SensorSnapshot()  # everything None, no exception
 
 
-def test_gpu_failure_warns_only_once(monkeypatch, caplog):
+class _Clock:
+    def __init__(self) -> None:
+        self.now = 1000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+def _gpu_warnings(caplog):
+    return [r for r in caplog.records if "no GPU stats" in r.getMessage()]
+
+
+def test_gpu_warning_waits_for_the_grace_period_and_comes_once(monkeypatch, caplog):
     monkeypatch.setattr(sensors_mod.subprocess, "run", _boom)
     monkeypatch.setattr(sensors_mod.glob, "glob", lambda pattern: [])
-    reader = SensorReader()
+    clock = _Clock()
+    reader = SensorReader(clock=clock)
     with caplog.at_level("WARNING", logger="kraken_lcd.sensors"):
         reader._read_gpu({})
+        clock.now += GPU_GRACE_SECONDS - 1
         reader._read_gpu({})
-    warnings = [r for r in caplog.records if "no GPU stats" in r.getMessage()]
-    assert len(warnings) == 1
+        assert not _gpu_warnings(caplog)  # the GPU driver may still be coming up
+        clock.now += 1
+        reader._read_gpu({})
+        clock.now += 600
+        reader._read_gpu({})
+    assert len(_gpu_warnings(caplog)) == 1
+
+
+def test_gpu_that_answers_late_at_boot_is_not_reported(monkeypatch, caplog):
+    # seen on 2026-11-26: nvidia-smi failed for the service's first snapshot
+    # after boot, answered for the next, and the warning claimed the GPU
+    # tiles would be skipped
+    gpu = {"up": False}
+
+    def fake_run(cmd, **kwargs):
+        if not gpu["up"]:
+            raise subprocess.CalledProcessError(9, cmd)
+        return subprocess.CompletedProcess(cmd, 0, stdout="48, 7\n", stderr="")
+
+    monkeypatch.setattr(sensors_mod.subprocess, "run", fake_run)
+    monkeypatch.setattr(sensors_mod.glob, "glob", lambda pattern: [])
+    clock = _Clock()
+    reader = SensorReader(clock=clock)
+    with caplog.at_level("WARNING", logger="kraken_lcd.sensors"):
+        assert reader._read_gpu({}) == (None, None)
+        clock.now += 40
+        gpu["up"] = True
+        assert reader._read_gpu({}) == (48.0, 7.0)
+        clock.now += GPU_GRACE_SECONDS
+        assert reader._read_gpu({}) == (48.0, 7.0)
+        # a later gap is measured from its own start
+        gpu["up"] = False
+        reader._read_gpu({})
+        clock.now += GPU_GRACE_SECONDS - 1
+        reader._read_gpu({})
+        assert not _gpu_warnings(caplog)
+        clock.now += 1
+        reader._read_gpu({})
+    assert len(_gpu_warnings(caplog)) == 1

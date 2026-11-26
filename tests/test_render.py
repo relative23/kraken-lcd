@@ -58,3 +58,17 @@ def test_overlay_actually_changes_pixels(tiny_gif, tmp_path, render_cfg):
     a = Image.open(with_text).convert("RGB")
     b = Image.open(without_text).convert("RGB")
     assert a.tobytes() != b.tobytes()
+
+
+def test_tile_text_is_set_at_its_role_size(tmp_path, render_cfg):
+    # 1.4.0 fell back to Pillow's 10 px font wherever DejaVu was not at its
+    # Debian path, so on Arch every tile value was a speck on the LCD
+    black = tmp_path / "black.gif"
+    Image.new("RGB", (64, 64)).save(black)
+    out = tmp_path / "out.gif"
+    render_gif(black, (TextElement("88", "value", 0.5, 0.5),), out, render_cfg)
+    with Image.open(out) as img:
+        bbox = img.convert("L").point(lambda v: 255 if v > 128 else 0).getbbox()
+    assert bbox is not None
+    # the value role is 130 px at 640, so 26 px at 128; digits fill ~70 % of it
+    assert bbox[3] - bbox[1] >= 15

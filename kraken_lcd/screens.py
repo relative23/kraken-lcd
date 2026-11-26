@@ -17,9 +17,9 @@ from .config import FACE_SCREENS, CacheConfig, RenderConfig, ScreenStyle
 from .elements import TextElement
 from .sensors import SensorSnapshot
 
-# bump when FONT_ROLES or the anchors change, so stale cached tiles
-# rendered with an old layout are never reused
-LAYOUT_VERSION = 2
+# bump when FONT_ROLES, the fonts or the anchors change, so stale cached
+# tiles rendered with an old layout are never reused
+LAYOUT_VERSION = 3
 
 # role -> (font px, shadow px) at the 640 px reference resolution
 FONT_ROLES = {
